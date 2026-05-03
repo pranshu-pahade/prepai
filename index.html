@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PrepAI – AI Mock Interviewer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+  <style>
+    /* ── RESET & BASE ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* 
+      CSS Variables = reusable values throughout the file.
+      Changing one variable updates every element using it.
+      These define our entire color palette and font system.
+    */
+    :root {
+      --bg: #0a0a0f;           /* near-black page background */
+      --surface: #111118;      /* slightly lighter card background */
+      --surface2: #18181f;     /* even lighter for nested elements */
+      --border: rgba(255,255,255,0.07); /* very subtle white border */
+      --border-active: rgba(139,92,246,0.5); /* purple border for active states */
+      --accent: #8b5cf6;       /* main purple accent color */
+      --accent2: #06b6d4;      /* cyan secondary accent */
+      --accent-glow: rgba(139,92,246,0.15); /* soft purple glow */
+      --text: #f1f0f5;         /* primary white-ish text */
+      --text-muted: #8b8a99;   /* dimmed secondary text */
+      --text-faint: #4a495a;   /* very faint tertiary text */
+      --success: #10b981;      /* green for good feedback */
+      --warning: #f59e0b;      /* amber for average feedback */
+      --danger: #ef4444;       /* red for poor feedback */
+      --font-head: 'Syne', sans-serif;   /* bold display font for headings */
+      --font-body: 'DM Sans', sans-serif; /* clean readable font for body text */
+      --radius: 16px;          /* default corner rounding */
+      --radius-sm: 10px;       /* smaller corner rounding */
+    }
+
+    /* 
+      Base body styles.
+      min-height: 100vh means the page always fills the full screen height.
+      display:flex + flex-direction:column lets us push footer to bottom.
+    */
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden; /* prevents horizontal scrollbar */
+    }
+
+    /* ── ANIMATED BACKGROUND ── */
+    /* 
+      The glowing orbs behind everything.
+      position:fixed means they stay in place even when you scroll.
+      pointer-events:none means you can click through them.
+      z-index:-1 pushes them behind all content.
+    */
+    .bg-orbs {
+      position: fixed;
+      inset: 0; /* shorthand for top:0, right:0, bottom:0, left:0 */
+      pointer-events: none;
+      z-index: -1;
+      overflow: hidden;
+    }
+
+    /* 
+      Each orb is a blurred colored circle.
+      border-radius:50% makes it a perfect circle.
+      filter:blur() creates the soft glow effect.
+      opacity keeps it subtle so text stays readable.
+    */
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.35;
+      animation: drift 12s ease-in-out infinite; /* floats up and down */
+    }
+    .orb1 { width:600px; height:600px; background:#6d28d9; top:-200px; right:-100px; animation-delay:0s; }
+    .orb2 { width:400px; height:400px; background:#0891b2; bottom:-100px; left:-100px; animation-delay:-6s; }
+    .orb3 { width:300px; height:300px; background:#7c3aed; top:50%; left:50%; animation-delay:-3s; opacity:0.15; }
+
+    /* Orb float animation — moves slightly up and down */
+    @keyframes drift {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-30px) scale(1.05); }
+    }
+
+    /* ── HEADER / NAV ── */
+    header {
+      padding: 1.5rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      /* backdrop-filter creates the frosted glass blur effect */
+      backdrop-filter: blur(20px);
+      background: rgba(10,10,15,0.8);
+      position: sticky; /* stays at top when scrolling */
+      top: 0;
+      z-index: 100;
+    }
+
+    .logo {
+      font-family: var(--font-head);
+      font-size: 1.4rem;
+      font-weight: 800;
+      /* text gradient: clips background gradient to text shape */
+      background: linear-gradient(135deg, #a78bfa, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .badge {
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 999px; /* pill shape */
+      background: var(--accent-glow);
+      border: 1px solid var(--border-active);
+      color: #a78bfa;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      font-weight: 500;
+    }
+
+    /* ── MAIN CONTENT AREA ── */
+    main {
+      flex: 1; /* takes all remaining vertical space */
+      padding: 2rem;
+      max-width: 900px;
+      margin: 0 auto; /* centers the content horizontally */
+      width: 100%;
+    }
+
+    /* ── CARDS / PANELS ── */
+    /* 
+      .card is our reusable panel component.
+      All cards share this base style then get specific overrides.
+    */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2rem;
+      margin-bottom: 1.5rem;
+    }
+
+    /* ── SCREEN SYSTEM ── */
+    /* 
+      We have 3 "screens": setup, interview, result.
+      Only one is visible at a time.
+      .hidden hides an element completely (not just invisible — it takes no space).
+    */
+    .screen { display: block; }
+    .hidden { display: none !important; }
+
+    /* ── SETUP SCREEN ── */
+    .setup-hero {
+      text-align: center;
+      padding: 3rem 0 2rem;
+    }
+
+    /* The big pulsing icon on the setup page */
+    .setup-icon {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 1.5rem;
+      font-size: 2rem;
+      /* pulse animation draws attention to the icon */
+      animation: pulse 3s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(139,92,246,0.4); }
+      50% { box-shadow: 0 0 0 20px rgba(139,92,246,0); }
+    }
+
+    h1 { font-family: var(--font-head); font-size: 2.5rem; font-weight: 800; line-height: 1.1; margin-bottom: 0.75rem; }
+    h2 { font-family: var(--font-head); font-size: 1.3rem; font-weight: 700; margin-bottom: 1rem; }
+    h3 { font-family: var(--font-head); font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+    .subtitle { color: var(--text-muted); font-size: 1.05rem; line-height: 1.6; }
+
+    /* ── ROLE SELECTION GRID ── */
+    /* 
+      CSS Grid auto-fits columns — automatically fits as many 160px columns as possible.
+      This makes it responsive without media queries.
+    */
+    .role-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin: 1.5rem 0;
+    }
+
+    /* Each role option is a clickable button-like card */
+    .role-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 1.2rem 1rem;
+      cursor: pointer; /* shows pointer cursor on hover */
+      text-align: center;
+      /* transition makes the hover effect smooth */
+      transition: all 0.2s ease;
+      /* user-select:none prevents text being selected when clicking */
+      user-select: none;
+    }
+
+    .role-card:hover {
+      border-color: rgba(139,92,246,0.3);
+      background: rgba(139,92,246,0.05);
+      transform: translateY(-2px); /* subtle lift on hover */
+    }
+
+    /* When a role is selected, it gets a purple active state */
+    .role-card.active {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+    }
+
+    .role-icon { font-size: 1.8rem; margin-bottom: 8px; }
+    .role-name { font-size: 0.9rem; font-weight: 500; color: var(--text); }
+    .role-sub  { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+
+    /* ── DIFFICULTY SELECTOR ── */
+    .difficulty-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .diff-btn {
+      padding: 8px 20px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: var(--font-body);
+      font-size: 0.9rem;
+    }
+
+    .diff-btn:hover { border-color: rgba(255,255,255,0.15); color: var(--text); }
+    .diff-btn.active { background: var(--accent); border-color: var(--accent); color: white; font-weight: 500; }
+
+    /* ── START BUTTON ── */
+    .btn-primary {
+      width: 100%;
+      padding: 1rem;
+      border-radius: var(--radius-sm);
+      border: none;
+      /* gradient background */
+      background: linear-gradient(135deg, var(--accent), #7c3aed);
+      color: white;
+      font-family: var(--font-head);
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.02em;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(139,92,246,0.4); }
+    .btn-primary:active { transform: translateY(0); }
+    /* disabled state when API key isn't entered */
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    /* ── API KEY INPUT ── */
+    .input-group { margin-bottom: 1.5rem; }
+    .input-label { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px; display: block; }
+
+    input[type="text"], input[type="password"], textarea {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.8rem 1rem;
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    /* focus state — shows purple border when user is typing */
+    input[type="text"]:focus, input[type="password"]:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+
+    textarea { resize: vertical; min-height: 120px; line-height: 1.6; }
+
+    /* ── INTERVIEW SCREEN ── */
+    /* Progress bar at top of interview */
+    .progress-bar {
+      background: var(--surface2);
+      border-radius: 999px;
+      height: 6px;
+      margin-bottom: 2rem;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      /* transition makes progress bar animate smoothly */
+      transition: width 0.5s ease;
+      width: 0%;
+    }
+
+    /* Question number badge */
+    .q-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    .q-num {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #a78bfa;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .q-timer {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-family: var(--font-head);
+    }
+
+    /* The actual question text */
+    .question-text {
+      font-family: var(--font-head);
+      font-size: 1.4rem;
+      font-weight: 700;
+      line-height: 1.4;
+      margin-bottom: 1.5rem;
+      color: var(--text);
+    }
+
+    /* Thinking indicator — animated dots while AI processes */
+    .thinking {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      padding: 1rem 0;
+    }
+    .dots { display: flex; gap: 4px; }
+    /* Each dot animates with a slight delay for the ripple effect */
+    .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: blink 1.4s infinite;
+    }
+    .dot:nth-child(2) { animation-delay: 0.2s; }
+    .dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes blink {
+      0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+      40% { opacity: 1; transform: scale(1); }
+    }
+
+    /* Submit answer button */
+    .btn-submit {
+      padding: 0.85rem 2rem;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: linear-gradient(135deg, var(--accent), #7c3aed);
+      color: white;
+      font-family: var(--font-head);
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-submit:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(139,92,246,0.4); }
+    .btn-submit:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    /* Inline feedback shown after each answer */
+    .feedback-box {
+      background: var(--surface2);
+      border-radius: var(--radius-sm);
+      padding: 1.2rem;
+      margin-top: 1rem;
+      border-left: 3px solid var(--accent);
+      /* slide-in animation */
+      animation: slideIn 0.3s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .feedback-box.good   { border-color: var(--success); }
+    .feedback-box.avg    { border-color: var(--warning); }
+    .feedback-box.poor   { border-color: var(--danger); }
+
+    .score-chip {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .score-chip.good  { background: rgba(16,185,129,0.15); color: var(--success); }
+    .score-chip.avg   { background: rgba(245,158,11,0.15); color: var(--warning); }
+    .score-chip.poor  { background: rgba(239,68,68,0.15);  color: var(--danger); }
+
+    .feedback-text { font-size: 0.9rem; line-height: 1.6; color: var(--text-muted); }
+
+    /* ── RESULTS SCREEN ── */
+    /* Large score circle */
+    .score-ring {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      border: 4px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 2rem;
+      position: relative;
+      background: var(--surface2);
+    }
+    .score-ring-num {
+      font-family: var(--font-head);
+      font-size: 2.5rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .score-ring-label { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+
+    /* Each Q&A result card in results screen */
+    .result-item {
+      background: var(--surface2);
+      border-radius: var(--radius-sm);
+      padding: 1.2rem;
+      margin-bottom: 1rem;
+      border: 1px solid var(--border);
+    }
+    .result-q { font-weight: 600; font-size: 0.95rem; margin-bottom: 0.6rem; }
+    .result-a { font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 0.6rem; font-style: italic; }
+    .result-f { font-size: 0.85rem; line-height: 1.6; color: var(--text-muted); }
+
+    /* Restart button — outlined style */
+    .btn-outline {
+      padding: 0.85rem 2rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--accent);
+      background: transparent;
+      color: #a78bfa;
+      font-family: var(--font-head);
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      width: 100%;
+      margin-top: 1rem;
+    }
+    .btn-outline:hover { background: var(--accent-glow); }
+
+    /* ── UTILITY CLASSES ── */
+    .divider { height: 1px; background: var(--border); margin: 1.5rem 0; }
+    .flex-between { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+    .text-gradient {
+      background: linear-gradient(135deg, #a78bfa, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* tip box on setup screen */
+    .tip-box {
+      background: rgba(6,182,212,0.06);
+      border: 1px solid rgba(6,182,212,0.2);
+      border-radius: var(--radius-sm);
+      padding: 1rem 1.2rem;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+    .tip-box strong { color: var(--accent2); }
+  </style>
+</head>
+<body>
+
+  <!-- BACKGROUND ORBS (purely decorative) -->
+  <div class="bg-orbs">
+    <div class="orb orb1"></div>
+    <div class="orb orb2"></div>
+    <div class="orb orb3"></div>
+  </div>
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">PrepAI</div>
+    <span class="badge">AI Powered</span>
+  </header>
+
+  <main>
+
+    <!-- ═══════════════════════════════════
+         SCREEN 1: SETUP
+         Shown first. User picks role, difficulty, pastes API key.
+    ════════════════════════════════════ -->
+    <div id="screen-setup" class="screen">
+
+      <!-- Hero Section -->
+      <div class="setup-hero">
+        <div class="setup-icon">🎯</div>
+        <h1>Ace Your <span class="text-gradient">Interview</span></h1>
+        <p class="subtitle">AI-powered mock interviews with real-time feedback.<br>Pick your role and start — no setup needed.</p>
+      </div>
+
+      <!-- Role Selection -->
+      <div class="card">
+        <h3>Choose Your Role</h3>
+        <div class="role-grid" id="role-grid">
+          <!-- Each role-card has data-role attribute storing the role value -->
+          <div class="role-card" data-role="Frontend Developer">
+            <div class="role-icon">💻</div>
+            <div class="role-name">Frontend Dev</div>
+            <div class="role-sub">HTML, CSS, JS, React</div>
+          </div>
+          <div class="role-card" data-role="Backend Developer">
+            <div class="role-icon">⚙️</div>
+            <div class="role-name">Backend Dev</div>
+            <div class="role-sub">APIs, DBs, Node</div>
+          </div>
+          <div class="role-card" data-role="UI/UX Designer">
+            <div class="role-icon">🎨</div>
+            <div class="role-name">UI/UX Designer</div>
+            <div class="role-sub">Figma, Design Sys</div>
+          </div>
+          <div class="role-card" data-role="Data Analyst">
+            <div class="role-icon">📊</div>
+            <div class="role-name">Data Analyst</div>
+            <div class="role-sub">SQL, Python, Excel</div>
+          </div>
+          <div class="role-card" data-role="Machine Learning Engineer">
+            <div class="role-icon">🤖</div>
+            <div class="role-name">ML Engineer</div>
+            <div class="role-sub">Models, PyTorch</div>
+          </div>
+          <div class="role-card" data-role="Product Manager">
+            <div class="role-icon">🚀</div>
+            <div class="role-name">Product Manager</div>
+            <div class="role-sub">Strategy, Roadmaps</div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Difficulty -->
+        <h3>Difficulty</h3>
+        <div class="difficulty-row" id="diff-row">
+          <button class="diff-btn active" data-diff="Intern">🌱 Intern</button>
+          <button class="diff-btn" data-diff="Junior">🔥 Junior</button>
+          <button class="diff-btn" data-diff="Mid-level">⚡ Mid-level</button>
+          <button class="diff-btn" data-diff="Senior">💎 Senior</button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Question count -->
+        <h3>Number of Questions</h3>
+        <div class="difficulty-row" id="qcount-row">
+          <button class="diff-btn active" data-count="3">3 Quick</button>
+          <button class="diff-btn" data-count="5">5 Standard</button>
+          <button class="diff-btn" data-count="7">7 Full</button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="api-key">🔑 Anthropic API Key <span style="color:var(--danger)">*</span></label>
+        <input type="password" id="api-key" placeholder="sk-or-v1-..." autocomplete="off" oninput="checkCanStart()" />
+        <span style="font-size:0.78rem;color:var(--text-faint);margin-top:6px;display:block;">Free key at openrouter.ai/keys — never stored, session only.</span>
+      </div>
+
+      <button class="btn-primary" id="btn-start" disabled>Start Interview →</button>
+
+    </div><!-- end #screen-setup -->
+
+
+    <!-- ═══════════════════════════════════
+         SCREEN 2: INTERVIEW
+         Hidden initially. Shows questions one by one.
+    ════════════════════════════════════ -->
+    <div id="screen-interview" class="screen hidden">
+
+      <!-- Progress bar + metadata -->
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+
+      <div class="q-meta">
+        <span class="q-num" id="q-num">Question 1 of 5</span>
+        <span class="q-timer" id="q-timer">⏱ 0:00</span>
+      </div>
+
+      <!-- Question card -->
+      <div class="card">
+        <!-- AI thinking indicator — shown while question is loading -->
+        <div class="thinking" id="thinking-q">
+          <div class="dots">
+            <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+          </div>
+          <span>AI is preparing your question…</span>
+        </div>
+
+        <!-- Question text — hidden until question arrives -->
+        <p class="question-text hidden" id="question-text"></p>
+      </div>
+
+      <!-- Answer card -->
+      <div class="card">
+        <h3>Your Answer</h3>
+        <textarea id="answer-input" placeholder="Type your answer here. Take your time — think it through." rows="5"></textarea>
+        <br><br>
+        <button class="btn-submit" id="btn-submit" disabled>Submit Answer →</button>
+
+        <!-- Thinking indicator for feedback -->
+        <div class="thinking hidden" id="thinking-f">
+          <div class="dots">
+            <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+          </div>
+          <span>AI is analyzing your answer…</span>
+        </div>
+
+        <!-- Feedback shown after submitting answer -->
+        <div class="hidden" id="feedback-area"></div>
+
+        <!-- Next button — only shown after feedback is received -->
+        <button class="btn-primary hidden" id="btn-next" style="margin-top:1rem;">Next Question →</button>
+      </div>
+
+    </div><!-- end #screen-interview -->
+
+
+    <!-- ═══════════════════════════════════
+         SCREEN 3: RESULTS
+         Hidden until all questions answered.
+    ════════════════════════════════════ -->
+    <div id="screen-results" class="screen hidden">
+
+      <div class="card" style="text-align:center;">
+        <h2 style="margin-bottom:0.5rem;">Interview Complete! 🎉</h2>
+        <p class="subtitle" style="margin-bottom:2rem;">Here's how you did</p>
+
+        <!-- Big score circle -->
+        <div class="score-ring" id="score-ring">
+          <span class="score-ring-num" id="final-score">0</span>
+          <span class="score-ring-label">/ 10 avg</span>
+        </div>
+
+        <!-- Summary text -->
+        <p id="summary-text" class="subtitle"></p>
+      </div>
+
+      <!-- Detailed breakdown per question -->
+      <div class="card">
+        <h2>📋 Detailed Breakdown</h2>
+        <div id="results-list"></div>
+      </div>
+
+      <!-- Try again button -->
+      <button class="btn-outline" id="btn-restart">↩ Try Another Interview</button>
+
+    </div><!-- end #screen-results -->
+
+  </main>
+
+
+  <script>
+    /*
+    ┌─────────────────────────────────────────────────────┐
+    │  PrepAI – JavaScript Logic                          │
+    │  This is the brain of the app.                      │
+    │  We'll break it into clear sections.                │
+    └─────────────────────────────────────────────────────┘
+    */
+
+    /* ── 1. STATE VARIABLES ──────────────────────────────
+       These variables store the current state of the app.
+       Think of them as the app's "memory".
+    */
+    let selectedRole       = null;   // which role the user picked
+    let selectedDiff       = 'Intern'; // difficulty level
+    let selectedCount      = 3;      // how many questions
+    let questions          = [];     // array of question strings from AI
+    let currentQIndex      = 0;      // which question we're on (0-based)
+    let answers            = [];     // user's answers array
+    let feedbacks          = [];     // AI feedback for each answer
+    let scores             = [];     // numeric score for each answer
+    let timerInterval      = null;   // stores the timer so we can stop it
+    let seconds            = 0;      // elapsed seconds for current question
+
+
+    /* ── 2. DOM REFERENCES ───────────────────────────────
+       We grab references to HTML elements once and reuse them.
+       document.getElementById() finds an element by its id attribute.
+    */
+    const screenSetup     = document.getElementById('screen-setup');
+    const screenInterview = document.getElementById('screen-interview');
+    const screenResults   = document.getElementById('screen-results');
+    const btnStart        = document.getElementById('btn-start');
+    const progressFill    = document.getElementById('progress-fill');
+    const qNum            = document.getElementById('q-num');
+    const qTimer          = document.getElementById('q-timer');
+    const thinkingQ       = document.getElementById('thinking-q');
+    const questionText    = document.getElementById('question-text');
+    const answerInput     = document.getElementById('answer-input');
+    const btnSubmit       = document.getElementById('btn-submit');
+    const thinkingF       = document.getElementById('thinking-f');
+    const feedbackArea    = document.getElementById('feedback-area');
+    const btnNext         = document.getElementById('btn-next');
+    const finalScore      = document.getElementById('final-score');
+    const summaryText     = document.getElementById('summary-text');
+    const resultsList     = document.getElementById('results-list');
+    const scoreRing       = document.getElementById('score-ring');
+
+
+    /* ── 3. ROLE SELECTION ────────────────────────────────
+       querySelectorAll returns ALL elements matching the selector.
+       forEach loops through each one.
+       addEventListener listens for a 'click' event on that element.
+    */
+    document.querySelectorAll('.role-card').forEach(card => {
+      card.addEventListener('click', () => {
+        // Remove 'active' class from ALL role cards first
+        document.querySelectorAll('.role-card').forEach(c => c.classList.remove('active'));
+        // Then add 'active' only to the clicked card
+        card.classList.add('active');
+        // dataset.role reads the data-role="..." attribute from HTML
+        selectedRole = card.dataset.role;
+        checkCanStart(); // check if we can enable the Start button
+      });
+    });
+
+
+    /* ── 4. DIFFICULTY SELECTION ──────────────────────── */
+    document.querySelectorAll('#diff-row .diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#diff-row .diff-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedDiff = btn.dataset.diff;
+      });
+    });
+
+
+    /* ── 5. QUESTION COUNT SELECTION ─────────────────── */
+    document.querySelectorAll('#qcount-row .diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#qcount-row .diff-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        // parseInt() converts the string "5" to the number 5
+        selectedCount = parseInt(btn.dataset.count);
+      });
+    });
+
+
+    /* ── 6. CAN WE START? ─────────────────────────────────
+       Only enable the Start button when a role has been selected.
+       No API key needed — we use the built-in Anthropic API.
+    */
+    function checkCanStart() {
+      const apiKey = document.getElementById("api-key").value.trim();
+      btnStart.disabled = !selectedRole || !apiKey;
+    }
+
+
+    /* ── 8. SHOW/HIDE SCREENS ─────────────────────────────
+       We toggle the 'hidden' class to switch between screens.
+       classList.add() adds a class. classList.remove() removes it.
+    */
+    function showScreen(name) {
+      screenSetup.classList.add('hidden');
+      screenInterview.classList.add('hidden');
+      screenResults.classList.add('hidden');
+      if (name === 'setup')     screenSetup.classList.remove('hidden');
+      if (name === 'interview') screenInterview.classList.remove('hidden');
+      if (name === 'results')   screenResults.classList.remove('hidden');
+      // scroll to top of page whenever we change screens
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+
+    /* ── 9. CALL CLAUDE (ANTHROPIC) API ─────────────────────
+       This talks to Anthropic's Claude AI — no API key needed,
+       it's built into the environment.
+
+       async/await = modern way to handle code that takes time.
+       fetch() makes an HTTP request to the API URL.
+       await pauses execution until the response comes back.
+    */
+    async function callClaude(prompt) {
+      // Using OpenRouter — free API supporting many models
+      const apiKey = document.getElementById('api-key').value.trim();
+      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + apiKey,
+          'HTTP-Referer': location.href,
+          'X-Title': 'PrepAI Mock Interviewer'
+        },
+        body: JSON.stringify({
+          model: 'openrouter/auto',
+          max_tokens: 1000,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error?.message || 'API Error');
+      }
+
+      const data = await res.json();
+      return data.choices[0].message.content;
+    }
+
+
+    /* ── 10. START INTERVIEW ──────────────────────────────
+       Called when user clicks "Start Interview".
+       Asks Claude to generate all questions upfront.
+    */
+    btnStart.addEventListener('click', async () => {
+      showScreen('interview');
+
+      questions = []; answers = []; feedbacks = []; scores = [];
+      currentQIndex = 0;
+
+      thinkingQ.classList.remove('hidden');
+      questionText.classList.add('hidden');
+      answerInput.value = '';
+      btnSubmit.disabled = true;
+
+      const prompt = `You are a professional technical interviewer.
+Generate exactly ${selectedCount} interview questions for a ${selectedDiff}-level ${selectedRole} position.
+
+Rules:
+- Questions should be appropriate for ${selectedDiff} level
+- Mix technical questions with a behavioral question
+- Each question should be concise (1-2 sentences max)
+- Return ONLY a JSON array of strings, nothing else
+- Example format: ["Question 1?", "Question 2?", "Question 3?"]
+
+Return only the JSON array, no markdown, no explanation.`;
+
+      try {
+        const raw = await callClaude(prompt);
+        const cleaned = raw.replace(/```json|```/gi, '').trim();
+        questions = JSON.parse(cleaned);
+        showQuestion(0);
+      } catch(e) {
+        alert('Error generating questions: ' + e.message);
+        showScreen('setup');
+      }
+    });
+
+
+    /* ── 11. SHOW A QUESTION ──────────────────────────────
+       Shows question at index `idx`.
+       Updates the progress bar and question number display.
+    */
+    function showQuestion(idx) {
+      // Update progress bar width as percentage
+      // e.g. question 2 of 5 = (2/5)*100 = 40%
+      progressFill.style.width = `${(idx / questions.length) * 100}%`;
+      
+      // Update "Question X of Y" text
+      qNum.textContent = `Question ${idx + 1} of ${questions.length}`;
+
+      // Hide thinking dots, show the actual question
+      thinkingQ.classList.add('hidden');
+      questionText.textContent = questions[idx]; // set the text content
+      questionText.classList.remove('hidden');
+
+      // Reset answer area
+      answerInput.value = '';
+      answerInput.disabled = false;
+      btnSubmit.disabled = false;
+      feedbackArea.classList.add('hidden');
+      feedbackArea.innerHTML = '';
+      thinkingF.classList.add('hidden');
+      btnNext.classList.add('hidden');
+
+      // Start the timer for this question
+      startTimer();
+
+      // Focus the textarea so user can type immediately
+      answerInput.focus();
+    }
+
+
+    /* ── 12. TIMER ────────────────────────────────────────
+       Shows elapsed time for each question.
+       setInterval() calls a function repeatedly every N milliseconds.
+       1000ms = 1 second.
+    */
+    function startTimer() {
+      // Clear any existing timer first (prevents multiple timers running)
+      clearInterval(timerInterval);
+      seconds = 0;
+      qTimer.textContent = '⏱ 0:00';
+
+      timerInterval = setInterval(() => {
+        seconds++;
+        // Build "M:SS" format — Math.floor(60/60)=1 minute, 60%60=0 seconds
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        // padStart(2, '0') ensures single digits get a leading zero: "5" → "05"
+        qTimer.textContent = `⏱ ${m}:${s.toString().padStart(2, '0')}`;
+      }, 1000);
+    }
+
+    function stopTimer() {
+      clearInterval(timerInterval);
+    }
+
+
+    /* ── 13. SUBMIT ANSWER ────────────────────────────────
+       Called when user clicks "Submit Answer".
+       Sends question + answer to Gemini for feedback.
+    */
+    btnSubmit.addEventListener('click', async () => {
+      const userAnswer = answerInput.value.trim();
+      
+      // Don't submit if answer is empty
+      if (!userAnswer) {
+        answerInput.style.borderColor = 'var(--danger)';
+        setTimeout(() => answerInput.style.borderColor = '', 1500);
+        return;
+      }
+
+      stopTimer(); // stop the clock when answer is submitted
+
+      // Disable inputs so user can't change answer while AI thinks
+      answerInput.disabled = true;
+      btnSubmit.disabled = true;
+      thinkingF.classList.remove('hidden'); // show "AI is analyzing..." dots
+
+      // Store the user's answer
+      answers.push(userAnswer);
+
+      // Build feedback prompt — very specific to get structured JSON back
+      const feedbackPrompt = `You are an expert interviewer evaluating a candidate's answer.
+
+Role: ${selectedRole} (${selectedDiff} level)
+Question: ${questions[currentQIndex]}
+Candidate's Answer: ${userAnswer}
+
+Evaluate and respond with ONLY a JSON object (no markdown):
+{
+  "score": <number 1-10>,
+  "rating": "<Excellent|Good|Average|Poor>",
+  "feedback": "<2-3 sentence specific feedback>",
+  "tip": "<one concrete improvement tip>"
+}`;
+
+      try {
+        const raw = await callClaude(feedbackPrompt);
+        const cleaned = raw.replace(/```json|```/gi, '').trim();
+        const result = JSON.parse(cleaned);
+
+        // Store feedback and score
+        feedbacks.push(result.feedback + ' ' + result.tip);
+        scores.push(result.score);
+
+        // Hide thinking dots
+        thinkingF.classList.add('hidden');
+
+        // Determine color class based on score
+        // score >= 7 = good (green), >= 5 = average (amber), else poor (red)
+        let cls = result.score >= 7 ? 'good' : result.score >= 5 ? 'avg' : 'poor';
+        let emoji = result.score >= 7 ? '✅' : result.score >= 5 ? '⚠️' : '❌';
+
+        // Build the feedback HTML and inject it into the page
+        // innerHTML lets us set HTML content as a string
+        feedbackArea.innerHTML = `
+          <div class="feedback-box ${cls}">
+            <span class="score-chip ${cls}">${emoji} ${result.rating} — ${result.score}/10</span>
+            <p class="feedback-text"><strong>Feedback:</strong> ${result.feedback}</p>
+            <p class="feedback-text" style="margin-top:6px;"><strong>💡 Tip:</strong> ${result.tip}</p>
+          </div>`;
+        feedbackArea.classList.remove('hidden');
+
+        // Show Next button (or Finish if last question)
+        btnNext.textContent = currentQIndex + 1 < questions.length ? 'Next Question →' : 'See Results 🏆';
+        btnNext.classList.remove('hidden');
+
+      } catch(e) {
+        thinkingF.classList.add('hidden');
+        feedbackArea.innerHTML = `<p style="color:var(--danger);">Error getting feedback: ${e.message}</p>`;
+        feedbackArea.classList.remove('hidden');
+        btnNext.textContent = currentQIndex + 1 < questions.length ? 'Next Question →' : 'See Results 🏆';
+        btnNext.classList.remove('hidden');
+        scores.push(5); // default score on error
+        feedbacks.push('Could not retrieve feedback.');
+      }
+    });
+
+
+    /* ── 14. NEXT QUESTION / SHOW RESULTS ──────────────── */
+    btnNext.addEventListener('click', () => {
+      currentQIndex++;
+
+      // If we've answered all questions, show results
+      if (currentQIndex >= questions.length) {
+        showResults();
+        return;
+      }
+
+      // Otherwise show the next question
+      progressFill.style.width = `${(currentQIndex / questions.length) * 100}%`;
+      showQuestion(currentQIndex);
+
+      // Scroll up so user sees the question
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+
+    /* ── 15. SHOW RESULTS ─────────────────────────────────
+       Calculates final score and renders the results screen.
+    */
+    function showResults() {
+      showScreen('results');
+
+      // Fill progress bar to 100%
+      progressFill.style.width = '100%';
+
+      // Calculate average score
+      // reduce() sums all numbers in the array
+      // e.g. [7,8,6] → 7+8+6 = 21 → 21/3 = 7.0
+      const avg = scores.length > 0 
+        ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) 
+        : 0;
+
+      finalScore.textContent = avg;
+
+      // Color the ring based on score
+      let ringColor = avg >= 7 ? '#10b981' : avg >= 5 ? '#f59e0b' : '#ef4444';
+      scoreRing.style.borderColor = ringColor;
+      finalScore.style.color = ringColor;
+
+      // Summary message based on score
+      let msg = avg >= 8 ? "Outstanding performance! You're well-prepared. 🚀"
+               : avg >= 6 ? "Good job! A bit more practice and you'll nail it. 💪"
+               : avg >= 4 ? "Decent start. Focus on the weak areas highlighted below. 📚"
+               : "Keep practicing! Review the feedback carefully and try again. 🔄";
+      summaryText.textContent = msg;
+
+      // Build the detailed breakdown list
+      resultsList.innerHTML = ''; // clear existing content
+      questions.forEach((q, i) => {
+        // Create a result item for each question
+        // We use template literals to build the HTML string
+        const cls = scores[i] >= 7 ? 'good' : scores[i] >= 5 ? 'avg' : 'poor';
+        resultsList.innerHTML += `
+          <div class="result-item">
+            <div class="flex-between" style="margin-bottom:6px;">
+              <span class="result-q">Q${i+1}: ${q}</span>
+              <span class="score-chip ${cls}" style="white-space:nowrap;">${scores[i] ?? '?'}/10</span>
+            </div>
+            <p class="result-a">"${answers[i] || 'No answer'}"</p>
+            <p class="result-f">💬 ${feedbacks[i] || 'No feedback'}</p>
+          </div>`;
+      });
+    }
+
+
+    /* ── 16. RESTART ──────────────────────────────────────
+       Resets everything and goes back to setup screen.
+    */
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      // Reset all state
+      questions = []; answers = []; feedbacks = []; scores = [];
+      currentQIndex = 0;
+      selectedRole = null;
+      progressFill.style.width = '0%';
+
+      // Remove active states from all cards
+      document.querySelectorAll('.role-card').forEach(c => c.classList.remove('active'));
+
+      showScreen('setup');
+    });
+
+  </script>
+</body>
+</html>
